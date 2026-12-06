@@ -1,0 +1,74 @@
+{
+  "entity": {
+    "sensor": {
+      "cache_status": {
+        "default": "mdi:database-clock"
+      },
+      "team_match": {
+        "default": "mdi:soccer"
+      },
+      "team_next_match": {
+        "default": "mdi:calendar-clock"
+      },
+      "team_position": {
+        "default": "mdi:podium"
+      },
+      "league_week": {
+        "default": "mdi:calendar-week"
+      },
+      "league_standings": {
+        "default": "mdi:trophy"
+      }
+    },
+    "binary_sensor": {
+      "global_live": {
+        "default": "mdi:broadcast"
+      },
+      "team_live": {
+        "default": "mdi:soccer-field"
+      },
+      "team_matchday": {
+        "default": "mdi:calendar-star"
+      },
+      "team_derby": {
+        "default": "mdi:fire"
+      }
+    },
+    "calendar": {
+      "team_calendar": {
+        "default": "mdi:calendar-month"
+      },
+      "league_calendar": {
+        "default": "mdi:calendar-text"
+      }
+    },
+    "switch": {
+      "no_spoilers": {
+        "default": "mdi:eye-off-outline",
+        "state": {
+          "on": "mdi:eye-off",
+          "off": "mdi:eye-outline"
+        }
+      }
+    },
+    "button": {
+      "refresh_now": {
+        "default": "mdi:refresh"
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "service": "mdi:refresh"
+    },
+    "clear_cache": {
+      "service": "mdi:database-remove"
+    },
+    "set_endpoint_ttl": {
+      "service": "mdi:timer-cog-outline"
+    },
+    "get_weekly_digest": {
+      "service": "mdi:newspaper-variant-outline"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-v-in-tag": true,
+  "include-component-in-tag": false,
+  "bump-minor-pre-major": false,
+  "bump-patch-for-minor-pre-major": false,
+  "changelog-path": "CHANGELOG.md",
+  "changelog-sections": [
+    { "type": "feat", "section": "Nuevas funcionalidades" },
+    { "type": "fix", "section": "Correcciones" },
+    { "type": "perf", "section": "Rendimiento" },
+    { "type": "refactor", "section": "Mejoras internas", "hidden": false },
+    { "type": "docs", "section": "Documentación", "hidden": false },
+    { "type": "chore", "section": "Mantenimiento", "hidden": true },
+    { "type": "ci", "section": "CI/CD", "hidden": true },
+    { "type": "test", "section": "Pruebas", "hidden": true }
+  ],
+  "packages": {
+    ".": {
+      "package-name": "futbol_argentino",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "custom_components/futbol_argentino/manifest.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "custom_components/futbol_argentino/const.py"
+        },
+        {
+          "type": "generic",
+          "path": "custom_components/futbol_argentino/frontend/futbol-argentino-cards.js"
+        }
+      ]
+    }
+  }
+}

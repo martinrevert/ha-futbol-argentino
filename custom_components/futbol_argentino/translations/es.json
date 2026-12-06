@@ -1,0 +1,171 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Fútbol Argentino — Competencias",
+        "description": "Elegí los torneos que querés seguir (gratuito, sin API Key).",
+        "data": {
+          "leagues": "Campeonatos y copas",
+          "filter_argentine_cups": "En copas internacionales, mostrar solo cruces con clubes argentinos"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigurar Fútbol Argentino",
+        "description": "Modificá torneos seguidos, clubes y configuración de caché sin eliminar la integración.",
+        "data": {
+          "leagues": "Campeonatos y copas",
+          "filter_argentine_cups": "En copas internacionales, mostrar solo cruces con clubes argentinos"
+        }
+      },
+      "teams": {
+        "title": "Equipos a seguir",
+        "description": "Seleccioná uno o varios clubes para crear sus tarjetas, sensores y calendario.",
+        "data": {
+          "teams": "Equipos seguidos"
+        }
+      },
+      "preferences": {
+        "title": "Caché por endpoint y funciones",
+        "description": "Valores expresados en segundos (86400 s = 24 horas). Podés reducirlos en cualquier momento desde Configurar.",
+        "data": {
+          "ttl_scoreboard_live": "Caché marcador en vivo (segundos)",
+          "ttl_scoreboard_week": "Caché encuentros de la semana (segundos)",
+          "ttl_standings": "Caché tablas de posiciones (segundos)",
+          "ttl_team_schedule": "Caché fixture por equipo (segundos)",
+          "ttl_teams": "Caché catálogo de clubes (segundos)",
+          "cache_crests": "Cachear escudos de clubes localmente",
+          "enable_promedios": "Calcular Tabla Anual y Promedios (Liga Profesional)",
+          "enable_events": "Emitir eventos de goles, inicio, fin y rojas al Bus de HA"
+        }
+      }
+    },
+    "error": {
+      "no_leagues": "Seleccioná al menos un campeonato.",
+      "cannot_connect": "No se pudo obtener el catálogo de clubes. Verificá tu conexión a internet.",
+      "unknown": "Error inesperado."
+    },
+    "abort": {
+      "already_configured": "La integración ya está configurada.",
+      "reconfigure_successful": "Reconfiguración completada correctamente."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Editar competencias",
+        "data": {
+          "leagues": "Campeonatos y copas",
+          "filter_argentine_cups": "En copas internacionales, mostrar solo cruces con clubes argentinos"
+        }
+      },
+      "teams": {
+        "title": "Editar equipos seguidos",
+        "data": {
+          "teams": "Equipos seguidos"
+        }
+      },
+      "preferences": {
+        "title": "Ajustar TTLs de caché y funciones",
+        "description": "Frecuencias en segundos por endpoint (ej. 60 = 1 minuto, 3600 = 1 hora, 86400 = 24 horas).",
+        "data": {
+          "ttl_scoreboard_live": "Caché marcador en vivo (segundos)",
+          "ttl_scoreboard_week": "Caché encuentros de la semana (segundos)",
+          "ttl_standings": "Caché tablas de posiciones (segundos)",
+          "ttl_team_schedule": "Caché fixture por equipo (segundos)",
+          "ttl_teams": "Caché catálogo de clubes (segundos)",
+          "cache_crests": "Cachear escudos de clubes localmente",
+          "enable_promedios": "Calcular Tabla Anual y Promedios (Liga Profesional)",
+          "enable_events": "Emitir eventos de goles, inicio, fin y rojas al Bus de HA"
+        }
+      }
+    },
+    "error": {
+      "no_leagues": "Seleccioná al menos un campeonato."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cache_status": { "name": "Caché de endpoints" },
+      "team_match": { "name": "Partido" },
+      "team_next_match": { "name": "Próximo partido" },
+      "team_position": { "name": "Posición en tabla" },
+      "league_week": { "name": "Encuentros de la semana" },
+      "league_standings": { "name": "Tabla de posiciones" }
+    },
+    "binary_sensor": {
+      "global_live": { "name": "Partido en vivo" },
+      "team_live": { "name": "En vivo" },
+      "team_matchday": { "name": "Día de partido" },
+      "team_derby": { "name": "Próximo clásico" }
+    },
+    "calendar": {
+      "team_calendar": { "name": "Calendario" },
+      "league_calendar": { "name": "Agenda" }
+    },
+    "switch": {
+      "no_spoilers": { "name": "Modo sin spoilers" }
+    },
+    "button": {
+      "refresh_now": { "name": "Actualizar ahora" }
+    }
+  },
+  "selector": {
+    "endpoint_type": {
+      "options": {
+        "scoreboard_live": "Marcador en vivo (scoreboard_live)",
+        "scoreboard_week": "Encuentros de la semana (scoreboard_week)",
+        "standings": "Tablas de posiciones (standings)",
+        "team_schedule": "Fixture por equipo (team_schedule)",
+        "teams": "Catálogo de clubes (teams)"
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Actualizar datos de Fútbol Argentino",
+      "description": "Fuerza la actualización de los coordinadores respetando o invalidando el caché activo.",
+      "fields": {
+        "invalidate_cache": {
+          "name": "Invalidar caché activo",
+          "description": "Si es verdadero, descarta el caché de partidos y tablas actuales antes de consultar."
+        }
+      }
+    },
+    "clear_cache": {
+      "name": "Limpiar caché persistente",
+      "description": "Elimina entradas cacheadas en disco (opcionalmente filtradas por prefijo).",
+      "fields": {
+        "prefix": {
+          "name": "Prefijo de clave",
+          "description": "Prefijo opcional de clave de caché (ejemplo: scoreboard_week:, standings:, teams:)."
+        }
+      }
+    },
+    "set_endpoint_ttl": {
+      "name": "Cambiar TTL de caché por endpoint",
+      "description": "Modifica en caliente la frecuencia de caché en segundos para un tipo de endpoint.",
+      "fields": {
+        "endpoint": {
+          "name": "Endpoint",
+          "description": "Grupo de endpoints cuyo TTL de caché se modificará."
+        },
+        "ttl_seconds": {
+          "name": "TTL en segundos",
+          "description": "Vigencia del caché en segundos (ejemplos: 60 = 1 min, 3600 = 1 h, 86400 = 24 hs)."
+        }
+      }
+    },
+    "get_weekly_digest": {
+      "name": "Obtener resumen semanal",
+      "description": "Devuelve el resumen estructurado de partidos próximos y recientes de los equipos y torneos seguidos."
+    }
+  },
+  "exceptions": {
+    "no_loaded_entries": {
+      "message": "No hay ninguna instancia activa de Fútbol Argentino configurada."
+    },
+    "update_failed": {
+      "message": "No se pudieron obtener datos de los torneos ni existe caché local disponible."
+    }
+  }
+}

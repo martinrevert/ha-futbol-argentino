@@ -1,0 +1,171 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Argentine Football — Competitions",
+        "description": "Choose the tournaments to track (free, no API Key required).",
+        "data": {
+          "leagues": "Leagues and cups",
+          "filter_argentine_cups": "In international cups, show only matches involving Argentine clubs"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Argentine Football",
+        "description": "Update tracked tournaments, followed teams, and cache settings without removing the integration.",
+        "data": {
+          "leagues": "Leagues and cups",
+          "filter_argentine_cups": "In international cups, show only matches involving Argentine clubs"
+        }
+      },
+      "teams": {
+        "title": "Followed teams",
+        "description": "Select one or more clubs to create their sensors, calendar, and dashboard cards.",
+        "data": {
+          "teams": "Followed teams"
+        }
+      },
+      "preferences": {
+        "title": "Per-endpoint cache and features",
+        "description": "TTL values in seconds (86400 s = 24 hours). Can be tuned later in Options.",
+        "data": {
+          "ttl_scoreboard_live": "Live scoreboard cache TTL (seconds)",
+          "ttl_scoreboard_week": "Weekly fixtures cache TTL (seconds)",
+          "ttl_standings": "Standings cache TTL (seconds)",
+          "ttl_team_schedule": "Team schedule cache TTL (seconds)",
+          "ttl_teams": "Teams catalog cache TTL (seconds)",
+          "cache_crests": "Cache club crests locally",
+          "enable_promedios": "Compute Annual Table and Promedios (Liga Profesional)",
+          "enable_events": "Fire goal, kickoff, fulltime and red card events on HA Event Bus"
+        }
+      }
+    },
+    "error": {
+      "no_leagues": "Select at least one league.",
+      "cannot_connect": "Unable to load club catalog. Please check your internet connection.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "Integration is already configured.",
+      "reconfigure_successful": "Reconfiguration was successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Edit competitions",
+        "data": {
+          "leagues": "Leagues and cups",
+          "filter_argentine_cups": "In international cups, show only matches involving Argentine clubs"
+        }
+      },
+      "teams": {
+        "title": "Edit followed teams",
+        "data": {
+          "teams": "Followed teams"
+        }
+      },
+      "preferences": {
+        "title": "Tune cache TTLs and features",
+        "description": "Per-endpoint cache TTL in seconds (e.g. 60 = 1 min, 3600 = 1 h, 86400 = 24 h).",
+        "data": {
+          "ttl_scoreboard_live": "Live scoreboard cache TTL (seconds)",
+          "ttl_scoreboard_week": "Weekly fixtures cache TTL (seconds)",
+          "ttl_standings": "Standings cache TTL (seconds)",
+          "ttl_team_schedule": "Team schedule cache TTL (seconds)",
+          "ttl_teams": "Teams catalog cache TTL (seconds)",
+          "cache_crests": "Cache club crests locally",
+          "enable_promedios": "Compute Annual Table and Promedios (Liga Profesional)",
+          "enable_events": "Fire goal, kickoff, fulltime and red card events on HA Event Bus"
+        }
+      }
+    },
+    "error": {
+      "no_leagues": "Select at least one league."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cache_status": { "name": "Endpoint cache" },
+      "team_match": { "name": "Match" },
+      "team_next_match": { "name": "Next match" },
+      "team_position": { "name": "Table position" },
+      "league_week": { "name": "Weekly matches" },
+      "league_standings": { "name": "Standings" }
+    },
+    "binary_sensor": {
+      "global_live": { "name": "Match live" },
+      "team_live": { "name": "Live" },
+      "team_matchday": { "name": "Match day" },
+      "team_derby": { "name": "Upcoming derby" }
+    },
+    "calendar": {
+      "team_calendar": { "name": "Calendar" },
+      "league_calendar": { "name": "Schedule" }
+    },
+    "switch": {
+      "no_spoilers": { "name": "Spoiler-free mode" }
+    },
+    "button": {
+      "refresh_now": { "name": "Refresh now" }
+    }
+  },
+  "selector": {
+    "endpoint_type": {
+      "options": {
+        "scoreboard_live": "Live scoreboard (scoreboard_live)",
+        "scoreboard_week": "Weekly matches (scoreboard_week)",
+        "standings": "Standings tables (standings)",
+        "team_schedule": "Team schedule (team_schedule)",
+        "teams": "Club catalog (teams)"
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Refresh Argentine Football data",
+      "description": "Forces a data refresh while optionally invalidating the active endpoint cache.",
+      "fields": {
+        "invalidate_cache": {
+          "name": "Invalidate active cache",
+          "description": "When enabled, discards cached live matches and standings before fetching fresh data."
+        }
+      }
+    },
+    "clear_cache": {
+      "name": "Clear persistent cache",
+      "description": "Removes persisted cache entries from storage, optionally filtered by key prefix.",
+      "fields": {
+        "prefix": {
+          "name": "Key prefix",
+          "description": "Optional cache key prefix (for example: scoreboard_week:, standings:, teams:)."
+        }
+      }
+    },
+    "set_endpoint_ttl": {
+      "name": "Set per-endpoint cache TTL",
+      "description": "Updates the cache refresh interval in seconds for a specific endpoint type without restarting.",
+      "fields": {
+        "endpoint": {
+          "name": "Endpoint",
+          "description": "Endpoint group whose cache TTL will be updated."
+        },
+        "ttl_seconds": {
+          "name": "TTL in seconds",
+          "description": "Cache lifetime in seconds (e.g. 60 for 1 min, 3600 for 1 h, 86400 for 24 h)."
+        }
+      }
+    },
+    "get_weekly_digest": {
+      "name": "Get weekly digest",
+      "description": "Returns a structured summary of upcoming and recent matches for tracked teams and competitions."
+    }
+  },
+  "exceptions": {
+    "no_loaded_entries": {
+      "message": "No active Fútbol Argentino configuration entry is loaded."
+    },
+    "update_failed": {
+      "message": "Unable to retrieve tournament data and no local cache is available."
+    }
+  }
+}

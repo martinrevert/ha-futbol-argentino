@@ -1,0 +1,123 @@
+blueprint:
+  name: Fútbol Argentino — Alerta Pre-Partido
+  description: >
+    Envía un aviso X minutos antes de que empiece el partido usando el calendario nativo
+    de tu equipo o torneo. Elegí teléfonos (Companion App), entidades `notify.*`,
+    notificación en el panel de Home Assistant o cualquier otro servicio de notificación
+    vigente desde el selector visual de acciones (sin escribir nombres de servicios a mano).
+  domain: automation
+  input:
+    team_calendar:
+      name: Calendario del equipo o torneo
+      selector:
+        entity:
+          domain: calendar
+          integration: futbol_argentino
+    minutes_before:
+      name: Minutos de anticipación
+      default: 20
+      selector:
+        number:
+          min: 5
+          max: 180
+          step: 5
+          unit_of_measurement: min
+    mobile_devices:
+      name: Teléfonos / Tablets (App Home Assistant)
+      description: >
+        Elegí uno o varios dispositivos con la app oficial instalada.
+        Envía el aviso del partido automáticamente sin configurar texto.
+      default: []
+      selector:
+        device:
+          integration: mobile_app
+          multiple: true
+    notify_entities:
+      name: Entidades de notificación (notify.*)
+      description: >
+        Elegí una o varias entidades del dominio notify vigentes en tu instancia.
+        Envía el aviso del partido automáticamente.
+      default: []
+      selector:
+        entity:
+          domain: notify
+          multiple: true
+    send_persistent:
+      name: Notificación en el panel lateral de Home Assistant
+      description: Crea una notificación persistente dentro de la interfaz de Home Assistant.
+      default: false
+      selector:
+        boolean:
+    extra_notify_actions:
+      name: Otros servicios de notificación vigentes (Telegram, WhatsApp, TTS, grupos notify.*, etc.)
+      description: >
+        Tocá "+ Añadir acción" → "Notificaciones" para elegir de la lista completa de servicios
+        vigentes en tu Home Assistant. Podés usar las variables `{{ alert_title }}` y `{{ alert_message }}`.
+      default: []
+      selector:
+        action: {}
+
+mode: single
+
+trigger_variables:
+  team_calendar: !input team_calendar
+  minutes_before: !input minutes_before
+
+trigger:
+  - platform: template
+    value_template: >-
+      {% set start_raw = state_attr(team_calendar, 'start_time') %}
+      {% if start_raw %}
+        {% set kickoff = (start_raw | as_datetime) | as_local %}
+        {% set target = kickoff - timedelta(minutes=(minutes_before | int(20))) %}
+        {{ now() >= target and now() < kickoff }}
+      {% else %}
+        false
+      {% endif %}
+
+variables:
+  team_calendar: !input team_calendar
+  minutes_before: !input minutes_before
+  mobile_devices: !input mobile_devices
+  notify_entities: !input notify_entities
+  send_persistent: !input send_persistent
+  alert_title: "🏟️ En {{ minutes_before | int(20) }} min juega tu equipo"
+  alert_message: >-
+    {% set msg = state_attr(team_calendar, 'message') or 'Próximo partido' %}
+    {% set loc = state_attr(team_calendar, 'location') %}
+    {{ msg }}{% if loc %} • {{ loc }}{% endif %}
+
+action:
+  - if:
+      - condition: template
+        value_template: "{{ mobile_devices | default([], true) | length > 0 }}"
+    then:
+      - repeat:
+          for_each: "{{ mobile_devices | default([], true) }}"
+          sequence:
+            - continue_on_error: true
+              service: "notify.mobile_app_{{ (device_attr(repeat.item, 'name_by_user') or device_attr(repeat.item, 'name')) | slugify }}"
+              data:
+                title: "{{ alert_title }}"
+                message: "{{ alert_message }}"
+  - if:
+      - condition: template
+        value_template: "{{ notify_entities | default([], true) | length > 0 }}"
+    then:
+      - continue_on_error: true
+        service: notify.send_message
+        target:
+          entity_id: "{{ notify_entities | default([], true) }}"
+        data:
+          title: "{{ alert_title }}"
+          message: "{{ alert_message }}"
+  - if:
+      - condition: template
+        value_template: "{{ send_persistent | default(false, true) }}"
+    then:
+      - service: persistent_notification.create
+        data:
+          title: "{{ alert_title }}"
+          message: "{{ alert_message }}"
+  - choose: []
+    default: !input extra_notify_actions

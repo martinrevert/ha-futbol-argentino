@@ -1,0 +1,27 @@
+# Herramientas locales de desarrollo, instrucciones locales de agentes, sondas y snapshots
+tools/
+AGENTS.md
+.env
+*.env
+
+# Python / Home Assistant
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+*.log
+
+# Caché local de escudos descargados en runtime (opcional si se generan dinámicamente)
+custom_components/futbol_argentino/frontend/crests/*.png
+custom_components/futbol_argentino/frontend/crests/*.svg
+custom_components/futbol_argentino/frontend/crests/*.jpg
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,210 @@
+blueprint:
+  name: Fútbol Argentino — Celebración de Gol
+  description: >
+    Parpadea luces y/o envía una notificación usando dispositivos (Companion App),
+    entidades `notify.*`, el panel de Home Assistant o cualquier servicio de notificación
+    vigente cuando se detecta un gol en un equipo seguido (`futbol_argentino_goal`).
+  domain: automation
+  input:
+    only_followed_teams:
+      name: Solo equipos seguidos
+      description: Si está activado, ignora goles de partidos donde no jueguen tus equipos seguidos.
+      default: true
+      selector:
+        boolean:
+    team_name_filter:
+      name: Filtrar por equipo que anotó (opcional)
+      description: >
+        Elegí un club de la lista para notificar solo sus goles, o dejá
+        "Todos los equipos" para cualquier gol del partido.
+      default: "Todos los equipos"
+      selector:
+        select:
+          mode: dropdown
+          custom_value: true
+          options:
+            - "Todos los equipos"
+            - Acassuso
+            - Agropecuario
+            - Aldosivi
+            - All Boys
+            - Almagro
+            - Almirante Brown
+            - Argentinos Juniors
+            - Atlanta
+            - Atletico Rafaela
+            - Atlético Tucumán
+            - Banfield
+            - Barracas Central
+            - Belgrano (Córdoba)
+            - Boca Juniors
+            - Central Córdoba (Santiago del Estero)
+            - Central Norte
+            - Chacarita Juniors
+            - Chaco For Ever
+            - Ciudad de Bolívar
+            - Colegiales
+            - Colón (Santa Fe)
+            - Defensa y Justicia
+            - Defensores de Belgrano
+            - Deportivo Madryn
+            - Deportivo Maipú
+            - Deportivo Morón
+            - Deportivo Riestra
+            - Estudiantes (Buenos Aires)
+            - Estudiantes de La Plata
+            - Estudiantes de Río Cuarto
+            - Ferro Carril Oeste
+            - Gimnasia (Mendoza)
+            - Gimnasia La Plata
+            - Gimnasia y Esgrima (Jujuy)
+            - Gimnasia y Tiro (Salta)
+            - Godoy Cruz Antonio Tomba
+            - Güemes
+            - Huracán
+            - Independiente
+            - Independiente Rivadavia
+            - Instituto (Córdoba)
+            - Lanús
+            - Los Andes
+            - Midland
+            - Mitre (Santiago del Estero)
+            - Newell's Old Boys
+            - Nueva Chicago
+            - Patronato
+            - Platense
+            - Quilmes
+            - Racing (Córdoba)
+            - Racing Club
+            - River Plate
+            - Rosario Central
+            - San Lorenzo
+            - San Martín (San Juan)
+            - San Martín (Tucumán)
+            - San Miguel
+            - San Telmo
+            - Sarmiento (Junín)
+            - Talleres (Córdoba)
+            - Temperley
+            - Tigre
+            - Tristán Suárez
+            - Unión (Santa Fe)
+            - Vélez Sarsfield
+    lights:
+      name: Luces a parpadear (opcional)
+      default: {}
+      selector:
+        target:
+          entity:
+            domain: light
+    mobile_devices:
+      name: Teléfonos / Tablets (App Home Assistant)
+      description: Elegí uno o varios dispositivos con la app oficial instalada.
+      default: []
+      selector:
+        device:
+          integration: mobile_app
+          multiple: true
+    notify_entities:
+      name: Entidades de notificación (notify.*)
+      description: Elegí una o varias entidades del dominio notify vigentes en tu instancia.
+      default: []
+      selector:
+        entity:
+          domain: notify
+          multiple: true
+    send_persistent:
+      name: Notificación en el panel lateral de Home Assistant
+      default: false
+      selector:
+        boolean:
+    extra_notify_actions:
+      name: Otros servicios de notificación vigentes (Telegram, WhatsApp, TTS, grupos notify.*, etc.)
+      description: >
+        Tocá "+ Añadir acción" → "Notificaciones" para elegir de la lista completa de servicios
+        vigentes en tu Home Assistant. Variables disponibles: `{{ goal_title }}` y `{{ goal_message }}`.
+      default: []
+      selector:
+        action: {}
+    no_spoilers_switch:
+      name: Switch de Modo Sin Spoilers (opcional)
+      description: Si está encendido, suprime el aviso de gol.
+      default: ""
+      selector:
+        entity:
+          domain: switch
+
+mode: queued
+max: 5
+
+trigger:
+  - platform: event
+    event_type: futbol_argentino_goal
+
+condition:
+  - condition: template
+    value_template: >
+      {{ not only_followed or trigger.event.data.is_followed_team }}
+  - condition: template
+    value_template: >
+      {{ team_filter in ('', 'Todos los equipos') or trigger.event.data.scoring_team_name == team_filter }}
+  - condition: template
+    value_template: >
+      {{ spoilers_entity == '' or not is_state(spoilers_entity, 'on') }}
+
+variables:
+  only_followed: !input only_followed_teams
+  team_filter: !input team_name_filter
+  spoilers_entity: !input no_spoilers_switch
+  mobile_devices: !input mobile_devices
+  notify_entities: !input notify_entities
+  send_persistent: !input send_persistent
+  target_lights: !input lights
+  goal_title: "⚽ ¡GOL de {{ trigger.event.data.scoring_team_name }}!"
+  goal_message: >-
+    {{ trigger.event.data.home_team_name }} {{ trigger.event.data.home_score }} - {{ trigger.event.data.away_score }} {{ trigger.event.data.away_team_name }}
+    {%- if trigger.event.data.scorer %} ({{ trigger.event.data.scorer }} {{ trigger.event.data.minute }}){% elif trigger.event.data.minute %} ({{ trigger.event.data.minute }}){% endif %}
+
+action:
+  - if:
+      - condition: template
+        value_template: "{{ target_lights is mapping and (target_lights | length > 0) }}"
+    then:
+      - continue_on_error: true
+        service: light.turn_on
+        target: !input lights
+        data:
+          flash: short
+  - if:
+      - condition: template
+        value_template: "{{ mobile_devices | default([], true) | length > 0 }}"
+    then:
+      - repeat:
+          for_each: "{{ mobile_devices | default([], true) }}"
+          sequence:
+            - continue_on_error: true
+              service: "notify.mobile_app_{{ (device_attr(repeat.item, 'name_by_user') or device_attr(repeat.item, 'name')) | slugify }}"
+              data:
+                title: "{{ goal_title }}"
+                message: "{{ goal_message }}"
+  - if:
+      - condition: template
+        value_template: "{{ notify_entities | default([], true) | length > 0 }}"
+    then:
+      - continue_on_error: true
+        service: notify.send_message
+        target:
+          entity_id: "{{ notify_entities | default([], true) }}"
+        data:
+          title: "{{ goal_title }}"
+          message: "{{ goal_message }}"
+  - if:
+      - condition: template
+        value_template: "{{ send_persistent | default(false, true) }}"
+    then:
+      - service: persistent_notification.create
+        data:
+          title: "{{ goal_title }}"
+          message: "{{ goal_message }}"
+  - choose: []
+    default: !input extra_notify_actions

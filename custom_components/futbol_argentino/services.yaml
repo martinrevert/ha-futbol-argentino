@@ -1,0 +1,38 @@
+refresh:
+  fields:
+    invalidate_cache:
+      default: true
+      selector:
+        boolean:
+
+clear_cache:
+  fields:
+    prefix:
+      required: false
+      example: "standings:"
+      selector:
+        text:
+
+set_endpoint_ttl:
+  fields:
+    endpoint:
+      required: true
+      selector:
+        select:
+          translation_key: endpoint_type
+          options:
+            - scoreboard_live
+            - scoreboard_week
+            - standings
+            - team_schedule
+            - teams
+    ttl_seconds:
+      required: true
+      example: 60
+      selector:
+        number:
+          min: 30
+          max: 2592000
+          unit_of_measurement: s
+
+get_weekly_digest: {}
