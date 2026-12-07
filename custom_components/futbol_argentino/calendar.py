@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import FutbolArgentinoConfigEntry
 from .coordinator import FutbolArgentinoCoordinator
@@ -80,6 +81,31 @@ def _filter_sorted_events(
     return events
 
 
+def _select_active_or_next_match(
+    matches: list[MatchInfo], now_utc: datetime
+) -> MatchInfo | None:
+    """Devuelve el partido en curso o el próximo encuentro vigente (nunca uno vencido)."""
+    live_matches: list[MatchInfo] = []
+    upcoming_matches: list[MatchInfo] = []
+    for match in matches:
+        start = match.kickoff_datetime()
+        if start is None:
+            continue
+        end = start + MATCH_DURATION
+        if match.is_live and end + timedelta(hours=1) >= now_utc:
+            live_matches.append(match)
+        elif not match.is_finished and end > now_utc:
+            upcoming_matches.append(match)
+
+    if live_matches:
+        live_matches.sort(key=lambda m: m.date_utc)
+        return live_matches[0]
+    if upcoming_matches:
+        upcoming_matches.sort(key=lambda m: m.date_utc)
+        return upcoming_matches[0]
+    return None
+
+
 class TeamCalendarEntity(FutbolArgentinoTeamEntity, CalendarEntity):
     """Calendario de partidos de un club seguido."""
 
@@ -107,9 +133,12 @@ class TeamCalendarEntity(FutbolArgentinoTeamEntity, CalendarEntity):
     @property
     def event(self) -> CalendarEvent | None:
         tdata = self._team_data
-        if not tdata or not tdata.current_or_next_match:
+        if not tdata:
             return None
-        return _match_to_calendar_event(tdata.current_or_next_match)
+        target = _select_active_or_next_match(
+            self._all_team_matches(), dt_util.utcnow()
+        )
+        return _match_to_calendar_event(target) if target else None
 
     async def async_get_events(
         self,
@@ -140,10 +169,10 @@ class LeagueCalendarEntity(FutbolArgentinoLeagueEntity, CalendarEntity):
         ldata = self._league_data
         if not ldata or not ldata.week_matches:
             return None
-        live = next((m for m in ldata.week_matches if m.is_live), None)
-        upcoming = next((m for m in ldata.week_matches if m.is_scheduled), None)
-        target = live or upcoming or ldata.week_matches[0]
-        return _match_to_calendar_event(target)
+        target = _select_active_or_next_match(
+            ldata.week_matches, dt_util.utcnow()
+        )
+        return _match_to_calendar_event(target) if target else None
 
     async def async_get_events(
         self,

@@ -35,8 +35,11 @@ CONF_TTL_STANDINGS = "ttl_standings"
 CONF_TTL_TEAM_SCHEDULE = "ttl_team_schedule"
 CONF_TTL_TEAMS = "ttl_teams"
 
-# Política por defecto: 24 horas (86400s) para proteger requests inicialmente
+# Política por defecto: 24 horas (86400s) en reposo; sondeo automático cada 60s durante partidos en vivo
 DEFAULT_TTL_SECONDS = 86400
+LIVE_POLL_INTERVAL_SECONDS = 60
+PRE_MATCH_WAKE_MARGIN_SECONDS = 300
+LIVE_WINDOW_MAX_AFTER_KICKOFF_SECONDS = 150 * 60
 TTL_ARCHIVE_SECONDS = 30 * 86400  # 30 días para fechas pasadas y temporadas cerradas
 TTL_TEAMS_SECONDS = 7 * 86400     # 7 días para listado de clubes y escudos
 

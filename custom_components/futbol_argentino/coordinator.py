@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta, timezone, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
 import logging
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -36,6 +36,9 @@ from .const import (
     EVENT_KICKOFF,
     EVENT_RED_CARD,
     LEAGUE_SPECS,
+    LIVE_POLL_INTERVAL_SECONDS,
+    LIVE_WINDOW_MAX_AFTER_KICKOFF_SECONDS,
+    PRE_MATCH_WAKE_MARGIN_SECONDS,
     TTL_ARCHIVE_SECONDS,
 )
 from .crests import CrestCacheManager
@@ -113,7 +116,82 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
     def refresh_update_interval(self) -> None:
         """Actualiza dinámicamente la frecuencia del coordinador tras cambios de TTL."""
-        self.update_interval = timedelta(seconds=self._min_active_ttl())
+        if self.data is not None:
+            self._update_smart_interval(self.data, dt_util.utcnow())
+        else:
+            self.update_interval = timedelta(seconds=self._min_active_ttl())
+
+    @staticmethod
+    def _match_in_live_window(match: MatchInfo, now_utc: datetime) -> bool:
+        """Devuelve True si el partido está en juego o dentro de la ventana activa."""
+        if match.is_live:
+            return True
+        if match.is_finished:
+            return False
+        kickoff = match.kickoff_datetime()
+        if kickoff is None:
+            return False
+        window_start = kickoff - timedelta(seconds=PRE_MATCH_WAKE_MARGIN_SECONDS)
+        window_end = kickoff + timedelta(seconds=LIVE_WINDOW_MAX_AFTER_KICKOFF_SECONDS)
+        return window_start <= now_utc <= window_end
+
+    @classmethod
+    def _league_has_active_window(cls, league: LeagueData, now_utc: datetime) -> bool:
+        """Devuelve True si el torneo tiene algún partido en vivo o por comenzar."""
+        return any(
+            cls._match_in_live_window(match, now_utc)
+            for match in league.week_matches
+        )
+
+    def _effective_live_poll_seconds(self) -> int:
+        """TTL efectivo durante ventana de partido en vivo (respeta valores menores a 60s)."""
+        return max(
+            30,
+            min(
+                self.get_endpoint_ttl(CONF_TTL_SCOREBOARD_LIVE),
+                LIVE_POLL_INTERVAL_SECONDS,
+            ),
+        )
+
+    def _update_smart_interval(
+        self, data: CoordinatorData, now_utc: datetime
+    ) -> None:
+        """Ajusta el intervalo automáticamente: 60s en partido en vivo, reposo hasta próximo inicio."""
+        configured_min = self._min_active_ttl()
+        live_poll = self._effective_live_poll_seconds()
+
+        if any(
+            self._league_has_active_window(lg, now_utc)
+            for lg in data.leagues.values()
+        ):
+            next_seconds = live_poll
+        else:
+            next_kickoffs = [
+                kickoff
+                for lg in data.leagues.values()
+                for m in lg.week_matches
+                if not m.is_finished
+                and (kickoff := m.kickoff_datetime()) is not None
+                and kickoff > now_utc
+            ]
+            if next_kickoffs:
+                earliest = min(next_kickoffs)
+                wake_at = earliest - timedelta(seconds=PRE_MATCH_WAKE_MARGIN_SECONDS)
+                seconds_until_wake = int((wake_at - now_utc).total_seconds())
+                if seconds_until_wake <= 0:
+                    next_seconds = live_poll
+                else:
+                    next_seconds = min(
+                        configured_min,
+                        max(live_poll, seconds_until_wake),
+                    )
+            else:
+                next_seconds = configured_min
+
+        self.update_interval = timedelta(seconds=max(30, next_seconds))
+        _LOGGER.debug(
+            "Próxima actualización del coordinador en %ds", next_seconds
+        )
 
     async def async_force_refresh(self, invalidate_active: bool = True) -> None:
         """Fuerza actualización desde la API limpiando opcionalmente endpoints activos."""
@@ -237,9 +315,11 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
         }
         crest_map = await self.crests.async_ensure_crests(crest_teams, cache_crests)
 
+        now_utc = dt_util.utcnow()
         now_ar = dt_util.now(self.ar_tz)
         today_ar_str = now_ar.strftime("%Y-%m-%d")
-        week_start = (now_ar - timedelta(days=1)).strftime("%Y-%m-%d")
+        yesterday_ar_str = (now_ar - timedelta(days=1)).strftime("%Y-%m-%d")
+        week_start = yesterday_ar_str
         week_end = (now_ar + timedelta(days=6)).strftime("%Y-%m-%d")
 
         leagues_out: dict[str, LeagueData] = {}
@@ -247,15 +327,30 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         # 2. Scoreboards (hoy + semana) y tablas por cada liga seleccionada
         valid_slugs = [slug for slug in selected_leagues if slug in LEAGUE_SPECS]
+        prev_leagues = self.data.leagues if self.data is not None else {}
+        live_poll_ttl = self._effective_live_poll_seconds()
+        live_cache_ttl = max(15, live_poll_ttl - 5)
         league_results = await asyncio.gather(
             *(
                 self._async_fetch_league_data(
                     slug=slug,
+                    now_utc=now_utc,
                     now_ar_year=now_ar.year,
                     today_ar_str=today_ar_str,
+                    yesterday_ar_str=yesterday_ar_str,
                     week_start=week_start,
                     week_end=week_end,
-                    ttl_live=ttl_live,
+                    ttl_live=(
+                        live_cache_ttl
+                        if (
+                            slug in prev_leagues
+                            and self._league_has_active_window(
+                                prev_leagues[slug], now_utc
+                            )
+                        )
+                        else ttl_live
+                    ),
+                    live_poll_ttl=live_cache_ttl,
                     ttl_week=ttl_week,
                     ttl_standings=ttl_standings,
                     filter_arg_cups=filter_arg_cups,
@@ -326,20 +421,47 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
         )
 
         # 4. Detectar goles/eventos y disparar al Event Bus si hubo snapshot previo
-        if enable_events and self.data is not None:
-            self._emit_match_events(self.data, new_data, set(followed_team_ids))
+        if self.data is not None:
+            self._invalidate_on_finished_matches(self.data, new_data)
+            if enable_events:
+                self._emit_match_events(self.data, new_data, set(followed_team_ids))
+
+        # 5. Ajustar intervalo inteligente para próximo partido / ventana en vivo
+        self._update_smart_interval(new_data, dt_util.utcnow())
 
         return new_data
+
+    def _invalidate_on_finished_matches(
+        self, prev_data: CoordinatorData, new_data: CoordinatorData
+    ) -> None:
+        """Invalida standings/fixture de una liga cuando finaliza un partido."""
+        prev_matches = {
+            m.match_id: m
+            for lg in prev_data.leagues.values()
+            for m in lg.week_matches
+        }
+        finished_slugs: set[str] = set()
+        for slug, lg in new_data.leagues.items():
+            for curr in lg.week_matches:
+                prev = prev_matches.get(curr.match_id)
+                if prev is not None and not prev.is_finished and curr.is_finished:
+                    finished_slugs.add(slug)
+        for slug in finished_slugs:
+            self.cache.invalidate(f"standings:{slug}:")
+            self.cache.invalidate(f"team_schedule:{slug}:")
 
     async def _async_fetch_league_data(
         self,
         *,
         slug: str,
+        now_utc: datetime,
         now_ar_year: int,
         today_ar_str: str,
+        yesterday_ar_str: str,
         week_start: str,
         week_end: str,
         ttl_live: int,
+        live_poll_ttl: int,
         ttl_week: int,
         ttl_standings: int,
         filter_arg_cups: bool,
@@ -369,25 +491,47 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
         )
         today_payload, raw_st = await asyncio.gather(today_task, standings_task)
 
-        today_matches: list[MatchInfo] = []
-        week_matches_map: dict[str, MatchInfo] = {}
-        cal_dates: list[str] = []
-        season_display = str(now_ar_year)
-
-        if today_payload:
-            leagues_meta = today_payload.get("leagues") or []
+        def _parse_today(payload: dict[str, Any] | None) -> tuple[list[MatchInfo], list[str], str]:
+            matches_parsed: list[MatchInfo] = []
+            dates_parsed: list[str] = []
+            season_str = str(now_ar_year)
+            if not payload:
+                return matches_parsed, dates_parsed, season_str
+            leagues_meta = payload.get("leagues") or []
             if leagues_meta and isinstance(leagues_meta[0], dict):
                 s_obj = leagues_meta[0].get("season") or {}
-                season_display = str(s_obj.get("displayName") or season_display)
-            cal_dates = extract_calendar_dates(today_payload)
-            for ev in today_payload.get("events") or []:
+                season_str = str(s_obj.get("displayName") or season_str)
+            dates_parsed = extract_calendar_dates(payload)
+            for ev in payload.get("events") or []:
                 m = parse_espn_match(ev, slug, argentine_team_ids, crest_map)
                 if m and (
                     not (spec.is_international and filter_arg_cups)
                     or m.involves_argentine_club
                 ):
-                    today_matches.append(m)
-                    week_matches_map[m.match_id] = m
+                    matches_parsed.append(m)
+            return matches_parsed, dates_parsed, season_str
+
+        today_matches, cal_dates, season_display = _parse_today(today_payload)
+
+        # Si el payload vino de caché largo (ej. 24h tras reinicio) pero contiene un
+        # partido en ventana en vivo ahora mismo, reconsultar con el TTL en vivo.
+        if (
+            ttl_live > live_poll_ttl
+            and any(self._match_in_live_window(m, now_utc) for m in today_matches)
+        ):
+            refreshed_payload = await self._cached_fetch(
+                f"scoreboard_live:{slug}",
+                live_poll_ttl,
+                lambda s=slug: self.client.async_get_scoreboard(s),
+                counters,
+            )
+            if refreshed_payload:
+                today_payload = refreshed_payload
+                today_matches, cal_dates, season_display = _parse_today(today_payload)
+
+        week_matches_map: dict[str, MatchInfo] = {
+            m.match_id: m for m in today_matches
+        }
 
         target_days = [
             d
@@ -399,8 +543,8 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
         day_payloads = await asyncio.gather(
             *(
                 self._cached_fetch(
-                    f"{'scoreboard_finished_day' if day_iso < today_ar_str else 'scoreboard_week'}:{slug}:{day_iso.replace('-', '')}",
-                    TTL_ARCHIVE_SECONDS if day_iso < today_ar_str else ttl_week,
+                    f"{'scoreboard_finished_day' if day_iso < yesterday_ar_str else 'scoreboard_week'}:{slug}:{day_iso.replace('-', '')}",
+                    TTL_ARCHIVE_SECONDS if day_iso < yesterday_ar_str else ttl_week,
                     lambda s=slug, d=day_iso.replace("-", ""): self.client.async_get_scoreboard(s, d),
                     counters,
                 )
@@ -417,7 +561,9 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     continue
                 if spec.is_international and filter_arg_cups and not m.involves_argentine_club:
                     continue
-                week_matches_map[m.match_id] = m
+                # Nunca pisar un partido ya obtenido desde scoreboard_live con caché semanal
+                if m.match_id not in week_matches_map:
+                    week_matches_map[m.match_id] = m
 
         week_matches = sorted(
             week_matches_map.values(),
@@ -518,6 +664,10 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     and m.match_id in team_matches
                     and not team_matches[m.match_id].events
                     and m.events
+                    and (
+                        m.state == team_matches[m.match_id].state
+                        or m.is_finished
+                    )
                 ):
                     team_matches[m.match_id] = m
 

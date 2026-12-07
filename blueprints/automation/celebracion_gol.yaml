@@ -147,10 +147,10 @@ condition:
       {{ not only_followed or trigger.event.data.is_followed_team }}
   - condition: template
     value_template: >
-      {{ team_filter in ('', 'Todos los equipos') or trigger.event.data.scoring_team_name == team_filter }}
+      {{ (team_filter | default('Todos los equipos', true)) in ('', 'Todos los equipos') or trigger.event.data.scoring_team_name == team_filter }}
   - condition: template
     value_template: >
-      {{ spoilers_entity == '' or not is_state(spoilers_entity, 'on') }}
+      {{ (spoilers_entity | default('', true)) == '' or not is_state(spoilers_entity, 'on') }}
 
 variables:
   only_followed: !input only_followed_teams

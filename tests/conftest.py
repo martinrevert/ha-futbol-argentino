@@ -176,6 +176,12 @@ def _ensure_ha_stubs() -> None:
     http_mod = _pkg("homeassistant.components.http")
     http_mod.StaticPathConfig = MagicMock
     comp.http = http_mod
+    cal_mod = _pkg("homeassistant.components.calendar")
+    cal_mod.CalendarEntity = type("CalendarEntity", (), {})
+    cal_mod.CalendarEvent = MagicMock
+    comp.calendar = cal_mod
+    ep_mod = _pkg("homeassistant.helpers.entity_platform")
+    ep_mod.AddEntitiesCallback = Any
 
     try:
         import aiohttp  # noqa: F401

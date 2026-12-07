@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
@@ -15,6 +16,7 @@ from custom_components.futbol_argentino import (
     async_remove_config_entry_device,
 )
 from custom_components.futbol_argentino.cache import PersistentEndpointCache
+from custom_components.futbol_argentino.calendar import _select_active_or_next_match
 from custom_components.futbol_argentino.const import (
     DOMAIN,
     EVENT_FULLTIME,
@@ -310,4 +312,188 @@ def test_version_files_are_in_sync() -> None:
         cards_text,
     )
     assert cards_match is not None and cards_match.group(1) == expected
+
+
+def test_smart_live_polling_interval_and_wake_schedule() -> None:
+    hass = MagicMock()
+    entry = SimpleNamespace(
+        entry_id="smart_poll",
+        options={},
+        data={"ttl_scoreboard_live": 86400},
+    )
+    coord = FutbolArgentinoCoordinator(hass, entry, MagicMock(), Path("crests"))
+
+    def _m(mid: str, dt_iso: str, state: str) -> MatchInfo:
+        return MatchInfo(
+            match_id=mid,
+            league_slug="arg.1",
+            league_name="Liga Profesional",
+            date_utc=dt_iso,
+            state=state,
+            status_name="STATUS_IN_PROGRESS" if state == "in" else ("STATUS_FULL_TIME" if state == "post" else "STATUS_SCHEDULED"),
+            status_detail="",
+            clock_display="",
+            home_team_id="17",
+            home_team_name="Rosario Central",
+            home_team_short="Central",
+            home_abbr="ROS",
+            home_logo=None,
+            home_color=None,
+            home_score=2 if state == "in" else None,
+            home_form=None,
+            away_team_id="5",
+            away_team_name="Boca Juniors",
+            away_team_short="Boca",
+            away_abbr="CABJ",
+            away_logo=None,
+            away_color=None,
+            away_score=0 if state == "in" else None,
+            away_form=None,
+        )
+
+    # 1. Partido en vivo: debe bajar automáticamente a 60s aunque el TTL configurado sea 86400s
+    now = datetime(2026, 12, 7, 1, 30, tzinfo=timezone.utc)
+    live_data = CoordinatorData(
+        leagues={"arg.1": LeagueData("arg.1", "LPF", "LPF", "2026", week_matches=[_m("1", "2026-12-07T01:00:00+00:00", "in")])}
+    )
+    coord._update_smart_interval(live_data, now)
+    assert coord.update_interval == timedelta(seconds=60)
+
+    # 2. Partido programado en 2 horas: debe dormir hasta 5 min antes del inicio (115 min = 6900s)
+    now_before = datetime(2026, 12, 6, 23, 0, tzinfo=timezone.utc)
+    upcoming_data = CoordinatorData(
+        leagues={"arg.1": LeagueData("arg.1", "LPF", "LPF", "2026", week_matches=[_m("1", "2026-12-07T01:00:00+00:00", "pre")])}
+    )
+    coord._update_smart_interval(upcoming_data, now_before)
+    assert coord.update_interval == timedelta(seconds=6900)
+
+    # 3. Sin partidos pendientes: vuelve al TTL de reposo configurado (86400s)
+    finished_data = CoordinatorData(
+        leagues={"arg.1": LeagueData("arg.1", "LPF", "LPF", "2026", week_matches=[_m("1", "2026-12-06T22:00:00+00:00", "post")])}
+    )
+    coord._update_smart_interval(finished_data, now)
+    assert coord.update_interval == timedelta(seconds=86400)
+
+
+def test_live_scoreboard_never_overwritten_by_stale_week_cache() -> None:
+    hass = MagicMock()
+    entry = SimpleNamespace(
+        entry_id="no_overwrite",
+        options={},
+        data={"leagues": ["arg.1"], "teams": []},
+    )
+    live_event = {
+        "id": "401937487",
+        "date": "2026-12-07T01:00Z",
+        "competitions": [
+            {
+                "id": "401937487",
+                "date": "2026-12-07T01:00Z",
+                "status": {"type": {"state": "in", "name": "STATUS_SECOND_HALF", "shortDetail": "85'"}, "displayClock": "85'"},
+                "competitors": [
+                    {"homeAway": "home", "score": "2", "team": {"id": "17", "displayName": "Rosario Central", "shortDisplayName": "Central", "abbreviation": "ROS"}},
+                    {"homeAway": "away", "score": "0", "team": {"id": "5", "displayName": "Boca Juniors", "shortDisplayName": "Boca", "abbreviation": "CABJ"}},
+                ],
+            }
+        ],
+    }
+    stale_week_event = {
+        "id": "401937487",
+        "date": "2026-12-07T01:00Z",
+        "competitions": [
+            {
+                "id": "401937487",
+                "date": "2026-12-07T01:00Z",
+                "status": {"type": {"state": "pre", "name": "STATUS_SCHEDULED", "shortDetail": "22:00"}, "displayClock": "0'"},
+                "competitors": [
+                    {"homeAway": "home", "score": "0", "team": {"id": "17", "displayName": "Rosario Central", "shortDisplayName": "Central", "abbreviation": "ROS"}},
+                    {"homeAway": "away", "score": "0", "team": {"id": "5", "displayName": "Boca Juniors", "shortDisplayName": "Boca", "abbreviation": "CABJ"}},
+                ],
+            }
+        ],
+    }
+
+    client = MagicMock()
+    client.async_get_scoreboard = AsyncMock(
+        return_value={
+            "leagues": [{"calendar": ["2026-12-06T08:00Z", "2026-12-07T08:00Z"]}],
+            "events": [live_event],
+        }
+    )
+    client.async_get_standings = AsyncMock(return_value={})
+    coord = FutbolArgentinoCoordinator(hass, entry, client, Path("crests"))
+    _run(coord.cache.async_load())
+    # Precargar caché semanal viejo (pre 0-0) para 20261207
+    coord.cache.set("scoreboard_week:arg.1:20261207", {"events": [stale_week_event]}, 86400)
+
+    ldata = _run(
+        coord._async_fetch_league_data(
+            slug="arg.1",
+            now_utc=datetime(2026, 12, 7, 2, 30, tzinfo=timezone.utc),
+            now_ar_year=2026,
+            today_ar_str="2026-12-06",
+            yesterday_ar_str="2026-12-05",
+            week_start="2026-12-05",
+            week_end="2026-12-12",
+            ttl_live=55,
+            live_poll_ttl=55,
+            ttl_week=86400,
+            ttl_standings=86400,
+            filter_arg_cups=True,
+            enable_promedios=False,
+            argentine_team_ids={"17", "5"},
+            crest_map={},
+            counters={"ok": 0, "failed": 0},
+        )
+    )
+    match = next(m for m in ldata.week_matches if m.match_id == "401937487")
+    assert match.is_live is True
+    assert match.home_score == 2
+    assert match.away_score == 0
+
+
+def test_calendar_advances_past_finished_and_expired_matches() -> None:
+    def _mk(mid: str, dt_iso: str, state: str, home: str, away: str) -> MatchInfo:
+        return MatchInfo(
+            match_id=mid,
+            league_slug="arg.1",
+            league_name="Liga Profesional",
+            date_utc=dt_iso,
+            state=state,
+            status_name="STATUS_FULL_TIME" if state == "post" else "STATUS_SCHEDULED",
+            status_detail="",
+            clock_display="",
+            home_team_id="1",
+            home_team_name=home,
+            home_team_short=home,
+            home_abbr="H",
+            home_logo=None,
+            home_color=None,
+            home_score=None,
+            home_form=None,
+            away_team_id="2",
+            away_team_name=away,
+            away_team_short=away,
+            away_abbr="A",
+            away_logo=None,
+            away_color=None,
+            away_score=None,
+            away_form=None,
+        )
+
+    # River 22:00Z (19:00 ART) aunque siguiera en 'pre' tras 2h ya venció a las 00:45Z (21:45 ART)
+    m_river_stale = _mk("1", "2026-12-06T22:00:00+00:00", "pre", "River", "Independiente")
+    m_boca = _mk("2", "2026-12-07T01:00:00+00:00", "pre", "Rosario Central", "Boca")
+
+    # A las 21:45Z (18:45 ART) debe elegir River
+    chosen_river = _select_active_or_next_match(
+        [m_river_stale, m_boca], datetime(2026, 12, 6, 21, 45, tzinfo=timezone.utc)
+    )
+    assert chosen_river is not None and chosen_river.match_id == "1"
+
+    # A las 00:45Z (21:45 ART) debe avanzar automáticamente a Rosario Central vs Boca
+    chosen_boca = _select_active_or_next_match(
+        [m_river_stale, m_boca], datetime(2026, 12, 7, 0, 45, tzinfo=timezone.utc)
+    )
+    assert chosen_boca is not None and chosen_boca.match_id == "2"
 

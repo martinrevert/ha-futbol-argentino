@@ -88,7 +88,7 @@ El repositorio incluye dos **Blueprints** listos para usar en `blueprints/automa
 
 > **Importante:** En Home Assistant, un **Blueprint** es una plantilla reutilizable. Si volvés a abrirlo desde la pestaña **Blueprints**, siempre aparecerá vacío para crear una automatización *nueva*. Para ver, modificar o borrar tus automatizaciones ya guardadas, entrá a **Ajustes → Automatizaciones y escenas → Automatizaciones**.
 
-> **Tip para goles en vivo:** Por defecto el caché de `scoreboard_live` es de 24 horas (`86400 s`). Para recibir alertas de gol durante un partido, ajustá el TTL de *marcador en vivo* (por ejemplo a `60 s`) desde **Ajustes → Dispositivos y servicios → Fútbol Argentino → Configurar**, o automatizalo en días de partido usando el servicio `futbol_argentino.set_endpoint_ttl`.
+> **Sondeo inteligente en vivo:** Aunque el caché en reposo es de 24 horas (`86400 s`), la integración despierta automáticamente 5 minutos antes de cada partido y consulta el marcador cada **60 segundos** (o menos si configuraste un TTL menor) mientras hay encuentros en curso, sin que tengas que cambiar nada. Al finalizar el partido vuelve automáticamente a modo ahorro de requests.
 
 ## Acciones (Servicios) disponibles
 
