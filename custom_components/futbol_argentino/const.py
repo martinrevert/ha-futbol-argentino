@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from homeassistant.const import Platform
 
 DOMAIN = "futbol_argentino"
-VERSION = "1.0.2"  # x-release-please-version
+VERSION = "1.0.3"  # x-release-please-version
 
 AR_TIMEZONE_NAME = "America/Argentina/Buenos_Aires"
 
