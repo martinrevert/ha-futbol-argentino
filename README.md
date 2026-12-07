@@ -103,12 +103,12 @@ El repositorio incluye dos **Blueprints** listos para usar en `blueprints/automa
 
 * **Las tarjetas personalizadas no aparecen en el selector visual:** Verificá que Home Assistant haya sido reiniciado luego de instalar o actualizar la integración y recargá la caché del navegador (`Ctrl + F5`).
 * **Los horarios de los partidos no coinciden con tu país:** Todos los horarios se adaptan automáticamente a la zona horaria configurada en **Ajustes → Sistema → General → Zona horaria** de tu Home Assistant, sin configuración adicional.
-* **No llegan notificaciones de goles en tiempo real:** Revisá que el TTL de *marcador en vivo* esté reducido (por ejemplo, `60 s`) y que la opción **Emitir eventos al Bus de HA** esté activada en **Configurar**.
+* **No llegan notificaciones de goles en tiempo real:** Verificá que la opción **Emitir eventos al Bus de HA** esté activada en **Configurar**, que el **Modo sin spoilers** no esté encendido en tu automatización y, si querés mayor frecuencia que el sondeo automático de `60 s` durante partidos, podés bajar el TTL de *marcador en vivo* hasta `30 s`.
 * **Quiero cambiar torneos o equipos sin perder historial:** Usá **Ajustes → Dispositivos y servicios → Fútbol Argentino → Configurar** (o **⋮ → Reconfigurar**). Los dispositivos de equipos o torneos desmarcados se limpian automáticamente.
 
 ## Limitaciones conocidas
 
-* La integración utiliza sondeo en la nube (`cloud_polling`), por lo que la inmediatez de los avisos de gol depende del TTL configurado en *marcador en vivo* (mínimo `30 s`).
+* La integración utiliza sondeo en la nube (`cloud_polling`), con actualización automática cada `60 s` durante partidos en vivo (ajustable hasta un mínimo de `30 s` en *marcador en vivo*).
 * Las competencias de eliminación directa sin fase de grupos (como Copa Argentina) no disponen de tabla de posiciones; su entidad de posiciones permanece en estado desconocido.
 * Requiere Home Assistant `2026.8.0` o superior.
 
