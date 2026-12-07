@@ -7,7 +7,7 @@
  *  - custom:futbol-argentino-match-center-card
  */
 
-const CARD_VERSION = "1.0.2"; // x-release-please-version
+const CARD_VERSION = "1.0.3"; // x-release-please-version
 
 function escapeHtml(value) {
   if (value === null || value === undefined) return "";

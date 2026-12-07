@@ -1,14 +1,21 @@
 {
   "domain": "futbol_argentino",
   "name": "Fútbol Argentino",
-  "after_dependencies": ["lovelace"],
-  "codeowners": ["@martinrevert"],
+  "after_dependencies": [
+    "lovelace"
+  ],
+  "codeowners": [
+    "@martinrevert"
+  ],
   "config_flow": true,
-  "dependencies": ["frontend", "http"],
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
   "documentation": "https://github.com/martinrevert/ha-futbol-argentino",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/martinrevert/ha-futbol-argentino/issues",
   "requirements": [],
-  "version": "1.0.2"
+  "version": "1.0.3"
 }
