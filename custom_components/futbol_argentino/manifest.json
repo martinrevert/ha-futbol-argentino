@@ -17,5 +17,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/martinrevert/ha-futbol-argentino/issues",
   "requirements": [],
-  "version": "1.0.3"
+  "version": "1.1.0"
 }
