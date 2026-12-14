@@ -97,6 +97,16 @@ blueprint:
         target:
           entity:
             domain: light
+    flash_count:
+      name: Cantidad de destellos de luz
+      description: Cantidad de veces que parpadean las luces al celebrar un gol (restaura el estado previo al terminar).
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 15
+          step: 1
+          mode: slider
     mobile_devices:
       name: Teléfonos / Tablets (App Home Assistant)
       description: Elegí uno o varios dispositivos con la app oficial instalada.
@@ -160,51 +170,90 @@ variables:
   notify_entities: !input notify_entities
   send_persistent: !input send_persistent
   target_lights: !input lights
+  flash_times: !input flash_count
+  light_entities: >-
+    {% set ns = namespace(entities=[]) %}
+    {% if target_lights is mapping %}
+      {% set eids = target_lights.get('entity_id', []) %}
+      {% for e in ([eids] if eids is string else eids) %}
+        {% set ns.entities = ns.entities + [e] %}
+      {% endfor %}
+      {% set dids = target_lights.get('device_id', []) %}
+      {% for d in ([dids] if dids is string else dids) %}
+        {% set ns.entities = ns.entities + (device_entities(d) | select('match', '^light\\.') | list) %}
+      {% endfor %}
+      {% set aids = target_lights.get('area_id', []) %}
+      {% for a in ([aids] if aids is string else aids) %}
+        {% set ns.entities = ns.entities + (area_entities(a) | select('match', '^light\\.') | list) %}
+      {% endfor %}
+    {% endif %}
+    {{ ns.entities | unique | list }}
   goal_title: "⚽ ¡GOL de {{ trigger.event.data.scoring_team_name }}!"
   goal_message: >-
     {{ trigger.event.data.home_team_name }} {{ trigger.event.data.home_score }} - {{ trigger.event.data.away_score }} {{ trigger.event.data.away_team_name }}
     {%- if trigger.event.data.scorer %} ({{ trigger.event.data.scorer }} {{ trigger.event.data.minute }}){% elif trigger.event.data.minute %} ({{ trigger.event.data.minute }}){% endif %}
 
 action:
-  - if:
-      - condition: template
-        value_template: "{{ target_lights is mapping and (target_lights | length > 0) }}"
-    then:
-      - continue_on_error: true
-        service: light.turn_on
-        target: !input lights
-        data:
-          flash: short
-  - if:
-      - condition: template
-        value_template: "{{ mobile_devices | default([], true) | length > 0 }}"
-    then:
-      - repeat:
-          for_each: "{{ mobile_devices | default([], true) }}"
-          sequence:
-            - continue_on_error: true
-              service: "notify.mobile_app_{{ (device_attr(repeat.item, 'name_by_user') or device_attr(repeat.item, 'name')) | slugify }}"
-              data:
-                title: "{{ goal_title }}"
-                message: "{{ goal_message }}"
-  - if:
-      - condition: template
-        value_template: "{{ notify_entities | default([], true) | length > 0 }}"
-    then:
-      - continue_on_error: true
-        service: notify.send_message
-        target:
-          entity_id: "{{ notify_entities | default([], true) }}"
-        data:
-          title: "{{ goal_title }}"
-          message: "{{ goal_message }}"
-  - if:
-      - condition: template
-        value_template: "{{ send_persistent | default(false, true) }}"
-    then:
-      - service: persistent_notification.create
-        data:
-          title: "{{ goal_title }}"
-          message: "{{ goal_message }}"
-  - choose: []
-    default: !input extra_notify_actions
+  - parallel:
+      - if:
+          - condition: template
+            value_template: "{{ light_entities | length > 0 }}"
+        then:
+          - continue_on_error: true
+            service: scene.create
+            data:
+              scene_id: futbol_argentino_pre_gol
+              snapshot_entities: "{{ light_entities }}"
+          - repeat:
+              count: "{{ [1, (flash_times | int(5))] | max }}"
+              sequence:
+                - continue_on_error: true
+                  service: light.turn_on
+                  target:
+                    entity_id: "{{ light_entities }}"
+                - delay:
+                    milliseconds: 450
+                - continue_on_error: true
+                  service: light.turn_off
+                  target:
+                    entity_id: "{{ light_entities }}"
+                - delay:
+                    milliseconds: 450
+          - continue_on_error: true
+            service: scene.turn_on
+            target:
+              entity_id: scene.futbol_argentino_pre_gol
+      - sequence:
+          - if:
+              - condition: template
+                value_template: "{{ mobile_devices | default([], true) | length > 0 }}"
+            then:
+              - repeat:
+                  for_each: "{{ mobile_devices | default([], true) }}"
+                  sequence:
+                    - continue_on_error: true
+                      service: "notify.mobile_app_{{ (device_attr(repeat.item, 'name_by_user') or device_attr(repeat.item, 'name')) | slugify }}"
+                      data:
+                        title: "{{ goal_title }}"
+                        message: "{{ goal_message }}"
+          - if:
+              - condition: template
+                value_template: "{{ notify_entities | default([], true) | length > 0 }}"
+            then:
+              - continue_on_error: true
+                service: notify.send_message
+                target:
+                  entity_id: "{{ notify_entities | default([], true) }}"
+                data:
+                  title: "{{ goal_title }}"
+                  message: "{{ goal_message }}"
+          - if:
+              - condition: template
+                value_template: "{{ send_persistent | default(false, true) }}"
+            then:
+              - service: persistent_notification.create
+                data:
+                  title: "{{ goal_title }}"
+                  message: "{{ goal_message }}"
+          - choose: []
+            default: !input extra_notify_actions

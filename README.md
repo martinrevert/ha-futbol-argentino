@@ -81,7 +81,7 @@ El repositorio incluye dos **Blueprints** listos para usar en `blueprints/automa
    * **En Celebración de Gol:**
      * **Solo equipos seguidos:** activado para reaccionar únicamente cuando juega alguno de tus clubes seguidos.
      * **Filtrar por equipo que anotó:** desplegable con los clubes argentinos (o *"Todos los equipos"* para cualquier gol del partido).
-     * **Luces a parpadear (opcional):** elegí una o varias entidades, áreas o dispositivos de luz.
+     * **Luces a parpadear y cantidad de destellos (opcional):** elegí una o varias entidades, áreas o dispositivos de luz; por defecto realiza **5 destellos** (restaurando el estado previo al terminar) en simultáneo con las notificaciones.
      * **Switch de Modo Sin Spoilers (opcional):** si seleccionás `switch.futbol_argentino_modo_sin_spoilers`, los avisos de gol se silencian automáticamente cuando ese interruptor está encendido.
 3. **Elegir cómo recibir las notificaciones (sin escribir nombres técnicos):**
    Ambos Blueprints ofrecen 4 opciones combinables:
