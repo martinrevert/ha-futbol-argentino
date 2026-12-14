@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.futbol_argentino import (
     _async_cleanup_stale_devices,
+    _async_register_services,
     _get_loaded_entries,
     async_remove_config_entry_device,
 )
@@ -23,6 +24,7 @@ from custom_components.futbol_argentino.const import (
     EVENT_GOAL,
     EVENT_KICKOFF,
     EVENT_RED_CARD,
+    SERVICE_SET_ENDPOINT_TTL,
 )
 from custom_components.futbol_argentino.coordinator import FutbolArgentinoCoordinator
 from custom_components.futbol_argentino.entity import (
@@ -496,4 +498,71 @@ def test_calendar_advances_past_finished_and_expired_matches() -> None:
         [m_river_stale, m_boca], datetime(2026, 12, 7, 0, 45, tzinfo=timezone.utc)
     )
     assert chosen_boca is not None and chosen_boca.match_id == "2"
+
+
+def test_set_endpoint_ttl_uses_admin_service_registration() -> None:
+    hass = MagicMock()
+    with patch(
+        "custom_components.futbol_argentino.async_register_admin_service"
+    ) as mock_admin_reg:
+        _async_register_services(hass)
+
+    mock_admin_reg.assert_called_once()
+    args = mock_admin_reg.call_args.args
+    assert args[0] is hass
+    assert args[1] == DOMAIN
+    assert args[2] == SERVICE_SET_ENDPOINT_TTL
+
+    non_admin_services = [
+        call.args[1] for call in hass.services.async_register.call_args_list
+    ]
+    assert SERVICE_SET_ENDPOINT_TTL not in non_admin_services
+
+
+def test_cache_prunes_past_date_entries_automatically() -> None:
+    hass = MagicMock()
+    cache = PersistentEndpointCache(hass, "entry_prune")
+    _run(cache.async_load())
+
+    # Insertar claves de fechas viejas (hace semanas) + una actual/futura
+    cache._entries["scoreboard_week:arg.1:20261120"] = {
+        "fetched_at": 1796000000.0,
+        "ttl": 86400,
+        "data": {"old": True},
+    }
+    cache._entries["scoreboard_finished_day:arg.1:20261121"] = {
+        "fetched_at": 1796000000.0,
+        "ttl": 2592000,
+        "data": {"old_finished": True},
+    }
+    future_day = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y%m%d")
+    cache.set(f"scoreboard_week:arg.1:{future_day}", {"fresh": True}, 86400)
+
+    assert "scoreboard_week:arg.1:20261120" not in cache._entries
+    assert "scoreboard_finished_day:arg.1:20261121" not in cache._entries
+    assert f"scoreboard_week:arg.1:{future_day}" in cache._entries
+
+
+def test_cards_js_sanitizes_html_numbers_and_colors() -> None:
+    cards_path = (
+        Path(__file__).resolve().parent.parent
+        / "custom_components"
+        / "futbol_argentino"
+        / "frontend"
+        / "futbol-argentino-cards.js"
+    )
+    src = cards_path.read_text(encoding="utf-8")
+
+    assert "function sanitizeHexColor(" in src
+    assert "function safeNum(" in src
+    assert "function sanitizeImageUrl(" in src
+
+    forbidden_raw_patterns = [
+        r"\$\{\s*(?:pos|annual|prom|e)\.(?:rank|points|played|won|drawn|lost|goal_diff)\s*\}",
+        r"\$\{\s*m\.(?:home_score|away_score)",
+        r"\$\{\s*escapeHtml\(\s*(?:accent|zColor)\s*\)",
+        r'src="\$\{\s*escapeHtml\(',
+    ]
+    for pat in forbidden_raw_patterns:
+        assert re.search(pat, src) is None, f"Patrón inseguro encontrado: {pat}"
 

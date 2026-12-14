@@ -110,6 +110,10 @@ def _ensure_ha_stubs() -> None:
     typing_mod = _pkg("homeassistant.helpers.typing")
     typing_mod.ConfigType = dict
 
+    svc_mod = _pkg("homeassistant.helpers.service")
+    svc_mod.async_register_admin_service = MagicMock()
+    helpers.service = svc_mod
+
     storage = _pkg("homeassistant.helpers.storage")
 
     class _FakeStore:
@@ -194,13 +198,13 @@ def _ensure_ha_stubs() -> None:
         import voluptuous  # noqa: F401
     except ImportError:
         vol_mod = _pkg("voluptuous")
-        vol_mod.Schema = MagicMock
-        vol_mod.Required = MagicMock
-        vol_mod.Optional = MagicMock
-        vol_mod.In = MagicMock
-        vol_mod.All = MagicMock
-        vol_mod.Coerce = MagicMock
-        vol_mod.Range = MagicMock
+        vol_mod.Schema = MagicMock()
+        vol_mod.Required = MagicMock()
+        vol_mod.Optional = MagicMock()
+        vol_mod.In = MagicMock()
+        vol_mod.All = MagicMock()
+        vol_mod.Coerce = MagicMock()
+        vol_mod.Range = MagicMock()
 
 
 _ensure_ha_stubs()

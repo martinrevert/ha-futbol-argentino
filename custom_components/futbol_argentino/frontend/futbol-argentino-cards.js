@@ -19,6 +19,39 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+function sanitizeHexColor(value, fallback = null) {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (HEX_COLOR_RE.test(trimmed)) {
+      if (trimmed.length === 4) {
+        return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`;
+      }
+      return trimmed;
+    }
+  }
+  return fallback;
+}
+
+function safeNum(value, fallback = 0) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function sanitizeImageUrl(value) {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://")
+  ) {
+    return escapeHtml(trimmed);
+  }
+  return "";
+}
+
 function resolveTimeZone(hass) {
   return (
     hass?.config?.time_zone ||
@@ -336,7 +369,7 @@ class FutbolArgentinoWeekCard extends HTMLElement {
 
           let centerTop = "";
           if (isLive || isPost) {
-            const scoreStr = `${m.home_score ?? 0} - ${m.away_score ?? 0}`;
+            const scoreStr = `${safeNum(m.home_score)} - ${safeNum(m.away_score)}`;
             centerTop = `<span class="fa-score ${
               hideScore ? "fa-spoiler" : ""
             }" data-mid="${escapeHtml(m.match_id)}" title="${
@@ -365,13 +398,15 @@ class FutbolArgentinoWeekCard extends HTMLElement {
             ? `<span class="fa-badge derby">${escapeHtml(m.derby_name)}</span>`
             : "";
 
+          const homeLogo = sanitizeImageUrl(m.home_logo);
+          const awayLogo = sanitizeImageUrl(m.away_logo);
           bodyHtml += `
             <div class="fa-match-row ${isFollowed ? "followed" : ""}">
               <div class="fa-side home">
                 <span class="fa-tname">${escapeHtml(m.home_team_short)}</span>
                 ${
-                  m.home_logo
-                    ? `<img class="fa-crest" src="${escapeHtml(m.home_logo)}" alt="" loading="lazy"/>`
+                  homeLogo
+                    ? `<img class="fa-crest" src="${homeLogo}" alt="" loading="lazy"/>`
                     : ""
                 }
               </div>
@@ -382,8 +417,8 @@ class FutbolArgentinoWeekCard extends HTMLElement {
               </div>
               <div class="fa-side away">
                 ${
-                  m.away_logo
-                    ? `<img class="fa-crest" src="${escapeHtml(m.away_logo)}" alt="" loading="lazy"/>`
+                  awayLogo
+                    ? `<img class="fa-crest" src="${awayLogo}" alt="" loading="lazy"/>`
                     : ""
                 }
                 <span class="fa-tname">${escapeHtml(m.away_team_short)}</span>
@@ -523,7 +558,10 @@ class FutbolArgentinoTeamCard extends HTMLElement {
 
     const attr = st.attributes || {};
     const m = attr.match;
-    const accent = attr.team_color || "var(--primary-color, #03a9f4)";
+    const hexAccent = sanitizeHexColor(attr.team_color, null);
+    const borderAccent = hexAccent || "var(--primary-color, #03a9f4)";
+    const bannerTint = hexAccent ? `${hexAccent}26` : "rgba(3, 169, 244, 0.15)";
+    const teamLogo = sanitizeImageUrl(attr.team_logo);
     const spoilersOn = isSpoilerProtected(this._hass, this._config);
     const phase = st.state;
     const hideScore =
@@ -531,7 +569,10 @@ class FutbolArgentinoTeamCard extends HTMLElement {
 
     const form = Array.isArray(attr.recent_form) ? attr.recent_form : [];
     const formHtml = form
-      .map((r) => `<span class="fa-f ${escapeHtml(r)}">${escapeHtml(r)}</span>`)
+      .map((r) => {
+        const cls = r === "G" || r === "E" || r === "P" ? r : "";
+        return `<span class="fa-f ${cls}">${escapeHtml(r)}</span>`;
+      })
       .join("");
 
     if (this._config.compact) {
@@ -544,19 +585,19 @@ class FutbolArgentinoTeamCard extends HTMLElement {
         if (m.state === "pre") {
           rightTxt = `${opp} • ${formatLocalTime(m.date_utc, this._hass)}`;
         } else {
-          const sc = `${m.home_score ?? 0}-${m.away_score ?? 0}`;
+          const sc = `${safeNum(m.home_score)}-${safeNum(m.away_score)}`;
           rightTxt = `${opp} • ${hideScore ? "•••" : sc}`;
         }
       }
       this.shadowRoot.innerHTML = `
         <style>${BASE_STYLES}
-          .cmp { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px; border-left:4px solid ${escapeHtml(accent)}; }
+          .cmp { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px; border-left:4px solid ${borderAccent}; }
           .cmp-left { display:flex; align-items:center; gap:10px; min-width:0; }
         </style>
         <ha-card>
           <div class="cmp">
             <div class="cmp-left">
-              ${attr.team_logo ? `<img class="fa-crest" src="${escapeHtml(attr.team_logo)}" alt=""/>` : ""}
+              ${teamLogo ? `<img class="fa-crest" src="${teamLogo}" alt=""/>` : ""}
               <div>
                 <div class="fa-tname">${escapeHtml(attr.team_name || st.entity_id)}</div>
                 <div class="fa-sub">${escapeHtml(m ? m.league_name : "Sin torneo activo")}</div>
@@ -583,7 +624,7 @@ class FutbolArgentinoTeamCard extends HTMLElement {
         m.state === "pre"
           ? `<div class="fa-time" style="font-size:1.35rem;">${escapeHtml(formatLocalTime(m.date_utc, this._hass))}</div>
              <div class="fa-sub">${escapeHtml(formatDayHeader(m.date_utc, this._hass))} ${countdown ? "• " + escapeHtml(countdown) : ""}</div>`
-          : `<div class="fa-score ${hideScore ? "fa-spoiler" : ""}" id="rev" style="font-size:1.85rem;">${escapeHtml(m.home_score ?? 0)} - ${escapeHtml(m.away_score ?? 0)}</div>
+          : `<div class="fa-score ${hideScore ? "fa-spoiler" : ""}" id="rev" style="font-size:1.85rem;">${escapeHtml(safeNum(m.home_score))} - ${escapeHtml(safeNum(m.away_score))}</div>
              <div class="fa-sub">${m.state === "in" ? `<span class="fa-badge live"><span class="fa-dot"></span>${escapeHtml(m.clock_display || "VIVO")}</span>` : escapeHtml(m.status_detail || "Finalizado")}</div>`;
 
       const events = Array.isArray(m.events) ? m.events : [];
@@ -604,10 +645,12 @@ class FutbolArgentinoTeamCard extends HTMLElement {
              </div>`
           : "";
 
+      const homeLogo = sanitizeImageUrl(m.home_logo);
+      const awayLogo = sanitizeImageUrl(m.away_logo);
       matchBlock = `
         <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:10px 0;">
           <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;">
-            ${m.home_logo ? `<img class="fa-crest-lg" src="${escapeHtml(m.home_logo)}" alt=""/>` : ""}
+            ${homeLogo ? `<img class="fa-crest-lg" src="${homeLogo}" alt=""/>` : ""}
             <span style="font-weight:700;font-size:0.88rem;">${escapeHtml(m.home_team_short)}</span>
           </div>
           <div style="text-align:center;">
@@ -615,7 +658,7 @@ class FutbolArgentinoTeamCard extends HTMLElement {
             ${m.is_derby ? `<div style="margin-top:4px;"><span class="fa-badge derby">${escapeHtml(m.derby_name)}</span></div>` : ""}
           </div>
           <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;">
-            ${m.away_logo ? `<img class="fa-crest-lg" src="${escapeHtml(m.away_logo)}" alt=""/>` : ""}
+            ${awayLogo ? `<img class="fa-crest-lg" src="${awayLogo}" alt=""/>` : ""}
             <span style="font-weight:700;font-size:0.88rem;">${escapeHtml(m.away_team_short)}</span>
           </div>
         </div>
@@ -630,16 +673,16 @@ class FutbolArgentinoTeamCard extends HTMLElement {
     const statsFooter =
       this._config.show_standings && (pos || annual || prom)
         ? `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--divider-color, rgba(128,128,128,0.2));font-size:0.78rem;">
-             ${pos ? `<span>Torneo: <strong>#${pos.rank}</strong> (${pos.points} pts)</span>` : ""}
-             ${annual ? `<span>Anual: <strong>#${annual.rank}</strong> (${annual.points} pts)</span>` : ""}
-             ${prom ? `<span>Prom: <strong>${Number(prom.ppg).toFixed(3)}</strong> (#${prom.rank})</span>` : ""}
+             ${pos ? `<span>Torneo: <strong>#${escapeHtml(safeNum(pos.rank))}</strong> (${escapeHtml(safeNum(pos.points))} pts)</span>` : ""}
+             ${annual ? `<span>Anual: <strong>#${escapeHtml(safeNum(annual.rank))}</strong> (${escapeHtml(safeNum(annual.points))} pts)</span>` : ""}
+             ${prom ? `<span>Prom: <strong>${escapeHtml(safeNum(prom.ppg).toFixed(3))}</strong> (#${escapeHtml(safeNum(prom.rank))})</span>` : ""}
            </div>`
         : "";
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES}
         .fa-banner {
-          background: linear-gradient(135deg, ${escapeHtml(accent)}26, transparent);
+          background: linear-gradient(135deg, ${bannerTint}, transparent);
           border-bottom: 1px solid var(--divider-color, rgba(128,128,128,0.18));
           padding: 12px 16px;
           display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -648,7 +691,7 @@ class FutbolArgentinoTeamCard extends HTMLElement {
       <ha-card>
         <div class="fa-banner">
           <div style="display:flex;align-items:center;gap:10px;">
-            ${attr.team_logo ? `<img class="fa-crest" src="${escapeHtml(attr.team_logo)}" alt=""/>` : ""}
+            ${teamLogo ? `<img class="fa-crest" src="${teamLogo}" alt=""/>` : ""}
             <div>
               <div class="fa-title">${escapeHtml(attr.team_name || st.entity_id)}</div>
               <div class="fa-sub">${escapeHtml(m ? m.league_name : "Fútbol Argentino")}</div>
@@ -725,19 +768,28 @@ class FutbolArgentinoLeagueCard extends HTMLElement {
     const rows = entries
       .map((e) => {
         const isMe = followed.has(String(e.team_id));
-        const zColor = e.zone_color || "transparent";
+        const zColor = sanitizeHexColor(e.zone_color, "transparent");
+        const logo = sanitizeImageUrl(e.logo_url);
+        const rank = escapeHtml(safeNum(e.rank));
+        const played = escapeHtml(safeNum(e.played));
+        const won = escapeHtml(safeNum(e.won));
+        const drawn = escapeHtml(safeNum(e.drawn));
+        const lost = escapeHtml(safeNum(e.lost));
+        const points = escapeHtml(safeNum(e.points));
+        const gd = safeNum(e.goal_diff);
+        const gdDisplay = escapeHtml(gd > 0 ? `+${gd}` : `${gd}`);
         const lastCol = isPromedios
-          ? `<strong>${Number(e.ppg || 0).toFixed(3)}</strong>`
-          : `<strong>${e.points}</strong>`;
+          ? `<strong>${escapeHtml(safeNum(e.ppg).toFixed(3))}</strong>`
+          : `<strong>${points}</strong>`;
         return `
           <tr class="${isMe ? "me" : ""}" title="${escapeHtml(e.zone || "")}">
-            <td style="border-left:3px solid ${escapeHtml(zColor)};padding-left:6px;">${e.rank}</td>
+            <td style="border-left:3px solid ${zColor};padding-left:6px;">${rank}</td>
             <td class="club-cell">
-              ${e.logo_url ? `<img class="fa-crest" style="width:18px;height:18px;" src="${escapeHtml(e.logo_url)}" alt="" loading="lazy"/>` : ""}
+              ${logo ? `<img class="fa-crest" style="width:18px;height:18px;" src="${logo}" alt="" loading="lazy"/>` : ""}
               <span>${escapeHtml(e.team_name)}</span>
             </td>
-            <td>${e.played}</td>
-            ${isPromedios ? `<td>${e.points}</td>` : `<td>${e.won}</td><td>${e.drawn}</td><td>${e.lost}</td><td>${e.goal_diff > 0 ? "+" + e.goal_diff : e.goal_diff}</td>`}
+            <td>${played}</td>
+            ${isPromedios ? `<td>${points}</td>` : `<td>${won}</td><td>${drawn}</td><td>${lost}</td><td>${gdDisplay}</td>`}
             <td>${lastCol}</td>
           </tr>
         `;
@@ -811,23 +863,29 @@ class FutbolArgentinoLeagueCard extends HTMLElement {
       contentHtml = this._renderTable(promedios, true, followed);
     } else if (this._tab === "week") {
       contentHtml = weekMatches
-        .map(
-          (m) => `
+        .map((m) => {
+          const homeLogo = sanitizeImageUrl(m.home_logo);
+          const awayLogo = sanitizeImageUrl(m.away_logo);
+          const centerScore =
+            m.state === "pre"
+              ? formatLocalTime(m.date_utc, this._hass)
+              : `${safeNum(m.home_score)} - ${safeNum(m.away_score)}`;
+          return `
           <div class="fa-match-row">
             <div class="fa-side home">
               <span class="fa-tname">${escapeHtml(m.home_team_short)}</span>
-              ${m.home_logo ? `<img class="fa-crest" src="${escapeHtml(m.home_logo)}" alt=""/>` : ""}
+              ${homeLogo ? `<img class="fa-crest" src="${homeLogo}" alt=""/>` : ""}
             </div>
             <div class="fa-center">
-              <span class="fa-score">${m.state === "pre" ? escapeHtml(formatLocalTime(m.date_utc, this._hass)) : `${m.home_score ?? 0} - ${m.away_score ?? 0}`}</span>
+              <span class="fa-score">${escapeHtml(centerScore)}</span>
               <span class="fa-meta">${escapeHtml(formatDayHeader(m.date_utc, this._hass))}</span>
             </div>
             <div class="fa-side away">
-              ${m.away_logo ? `<img class="fa-crest" src="${escapeHtml(m.away_logo)}" alt=""/>` : ""}
+              ${awayLogo ? `<img class="fa-crest" src="${awayLogo}" alt=""/>` : ""}
               <span class="fa-tname">${escapeHtml(m.away_team_short)}</span>
             </div>
-          </div>`
-        )
+          </div>`;
+        })
         .join("");
     }
 

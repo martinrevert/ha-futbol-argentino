@@ -400,7 +400,6 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
         ttl_summary = {
             "scoreboard_live:": ttl_live,
             "scoreboard_week:": ttl_week,
-            "scoreboard_finished_day:": TTL_ARCHIVE_SECONDS,
             "standings:arg.1:archive:": TTL_ARCHIVE_SECONDS,
             "standings:arg.copa_lpf:": TTL_ARCHIVE_SECONDS,
             "standings:": ttl_standings,
@@ -543,8 +542,8 @@ class FutbolArgentinoCoordinator(DataUpdateCoordinator[CoordinatorData]):
         day_payloads = await asyncio.gather(
             *(
                 self._cached_fetch(
-                    f"{'scoreboard_finished_day' if day_iso < yesterday_ar_str else 'scoreboard_week'}:{slug}:{day_iso.replace('-', '')}",
-                    TTL_ARCHIVE_SECONDS if day_iso < yesterday_ar_str else ttl_week,
+                    f"scoreboard_week:{slug}:{day_iso.replace('-', '')}",
+                    ttl_week,
                     lambda s=slug, d=day_iso.replace("-", ""): self.client.async_get_scoreboard(s, d),
                     counters,
                 )

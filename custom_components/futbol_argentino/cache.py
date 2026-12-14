@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 import logging
+import re
 import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 STORAGE_VERSION = 1
+_DATE_KEY_RE = re.compile(
+    r"^(?:scoreboard_week|scoreboard_finished_day):[^:]+:(\d{8})$"
+)
+_MIN_STALE_RETENTION_SECONDS = 7 * 86400
 
 
 class PersistentEndpointCache:
@@ -38,8 +45,13 @@ class PersistentEndpointCache:
         else:
             self._entries = {}
         self._loaded = True
+        pruned = self.prune_stale()
+        if pruned:
+            self._store.async_delay_save(self._serialize, 2.0)
         _LOGGER.debug(
-            "Caché persistente cargado (%d endpoints almacenados)", len(self._entries)
+            "Caché persistente cargado (%d endpoints almacenados, %d antiguos depurados)",
+            len(self._entries),
+            pruned,
         )
 
     def get_fresh(self, key: str, ttl_seconds: int) -> Any | None:
@@ -67,8 +79,38 @@ class PersistentEndpointCache:
             return record.get("data")
         return None
 
+    def prune_stale(self, min_date_yyyymmdd: str | None = None) -> int:
+        """Elimina entradas de fechas pasadas y claves expiradas fuera de retención."""
+        cutoff_date = min_date_yyyymmdd or (
+            dt_util.utcnow() - timedelta(days=2)
+        ).strftime("%Y%m%d")
+        now = time.time()
+        to_delete: list[str] = []
+
+        for key, record in self._entries.items():
+            match = _DATE_KEY_RE.match(key)
+            if match and match.group(1) < cutoff_date:
+                to_delete.append(key)
+                continue
+            if not isinstance(record, dict):
+                to_delete.append(key)
+                continue
+            fetched_at = record.get("fetched_at")
+            if not isinstance(fetched_at, (int, float)):
+                to_delete.append(key)
+                continue
+            stored_ttl = max(0, int(record.get("ttl", 0)))
+            max_retention = max(stored_ttl * 2, _MIN_STALE_RETENTION_SECONDS)
+            if (now - float(fetched_at)) > max_retention:
+                to_delete.append(key)
+
+        for key in to_delete:
+            del self._entries[key]
+        return len(to_delete)
+
     def set(self, key: str, data: Any, ttl_seconds: int) -> None:
-        """Guarda respuesta en memoria y programa guardado diferido en disco."""
+        """Guarda respuesta en memoria, depura fechas viejas y difiere guardado."""
+        self.prune_stale()
         self._entries[key] = {
             "fetched_at": time.time(),
             "ttl": max(0, int(ttl_seconds)),
@@ -101,6 +143,7 @@ class PersistentEndpointCache:
         await self._store.async_remove()
 
     def _serialize(self) -> dict[str, Any]:
+        self.prune_stale()
         return {"entries": self._entries}
 
     def stats(self, ttl_overrides: dict[str, int] | None = None) -> dict[str, Any]:

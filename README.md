@@ -21,12 +21,19 @@ Integración personalizada para Home Assistant (compatible con **Marketplace (ex
   * `custom:futbol-argentino-league-card` (Card por campeonato — Posiciones, Tabla Anual, Promedios y Semana)
   * `custom:futbol-argentino-match-center-card` (Match Center en vivo)
 
-## Instalación vía Marketplace (ex HACS) — Repositorio Personalizado
+## Instalación vía Marketplace (ex HACS)
 
-1. En Home Assistant, ir a **Marketplace (ex HACS) → Integraciones → ⋮ → Repositorios personalizados**.
-2. Agregar la URL de este repositorio con categoría **Integración**.
-3. Descargar **Fútbol Argentino** y reiniciar Home Assistant.
-4. Ir a **Ajustes → Dispositivos y servicios → Añadir integración → Fútbol Argentino**.
+1. En Home Assistant, abrir **Marketplace (ex HACS)** y buscar **Fútbol Argentino**.
+2. Hacer clic en **Descargar** y reiniciar Home Assistant.
+3. Ir a **Ajustes → Dispositivos y servicios → Añadir integración → Fútbol Argentino**.
+
+<details>
+<summary>Instalación manual como Repositorio Personalizado (si aún no aparece en la búsqueda)</summary>
+
+1. Ir a **Marketplace (ex HACS) → ⋮ → Repositorios personalizados**.
+2. Agregar `https://github.com/martinrevert/ha-futbol-argentino` con tipo **Integración**.
+3. Buscar **Fútbol Argentino**, hacer clic en **Descargar** y reiniciar Home Assistant.
+</details>
 
 ## Ejemplo de uso de Cards en Lovelace
 

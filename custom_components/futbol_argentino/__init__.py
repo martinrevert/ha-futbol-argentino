@@ -22,6 +22,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
 from .cache import PersistentEndpointCache
@@ -230,7 +231,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
         _handle_clear_cache,
         schema=vol.Schema({vol.Optional("prefix"): str}),
     )
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_SET_ENDPOINT_TTL,
         _handle_set_ttl,
